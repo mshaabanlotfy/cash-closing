@@ -69,6 +69,7 @@
   .field{margin-bottom:12px}
   .field:last-child{margin-bottom:0}
   .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .field label .sub{font-size:11.5px;color:#6f7d8b}
   input[type="text"]{
     width:100%;
     background:var(--card2);
@@ -85,6 +86,29 @@
   }
   input[type="text"]::placeholder{color:#5d6b79;font-weight:400;font-size:16px}
   input[type="text"]:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,185,107,.15)}
+
+  .derived{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:8px;
+    margin-top:12px;
+    padding:11px 12px;
+    border-radius:12px;
+    background:rgba(227,185,107,.07);
+    border:1px solid rgba(227,185,107,.22);
+    font-size:13px;
+    color:var(--muted);
+  }
+  .derived b{
+    font-size:17px;
+    font-weight:700;
+    color:var(--gold-soft);
+    direction:ltr;
+    unicode-bidi:plaintext;
+  }
+  .derived.neg{background:rgba(255,107,107,.08);border-color:rgba(255,107,107,.35)}
+  .derived.neg b{color:var(--red)}
 
   .ch{
     display:grid;
@@ -161,10 +185,12 @@
   }
   .row:last-child{border-bottom:0}
   .row .k{color:var(--muted);font-size:14px}
+  .row .k em{font-style:normal;font-size:11.5px;color:#6f7d8b}
   .row .v{font-size:19px;font-weight:700;direction:ltr;unicode-bidi:plaintext}
   .row.total .k{color:var(--text);font-weight:600}
   .row.total .v{font-size:24px;color:var(--gold-soft)}
   .row .v small{font-size:12px;color:var(--muted);font-weight:500;margin-inline-start:4px}
+  .row .v.neg{color:var(--red)}
 
   .expected{
     background:linear-gradient(180deg,rgba(227,185,107,.10),rgba(227,185,107,.02));
@@ -178,6 +204,17 @@
   .expected .big{font-size:38px;font-weight:800;letter-spacing:.5px;direction:ltr;unicode-bidi:plaintext}
   .expected .big small{font-size:15px;font-weight:600;color:var(--muted);margin-inline-start:6px}
   .expected .sub{font-size:11.5px;color:#7b8a97;margin-top:6px}
+
+  .warn{
+    background:rgba(255,107,107,.10);
+    border:1px solid rgba(255,107,107,.45);
+    color:#ffb3b3;
+    border-radius:14px;
+    padding:12px;
+    font-size:13px;
+    line-height:1.6;
+    margin-bottom:12px;
+  }
 
   .diff{
     margin-top:12px;
@@ -252,8 +289,12 @@
       <input id="opening" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
     </div>
     <div class="field">
-      <label for="cash">مبيعات كاش</label>
-      <input id="cash" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      <label for="total">إجمالي المبيعات <span class="sub">(الرقم اللي الجهاز بيديه)</span></label>
+      <input id="total" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    </div>
+    <div class="derived" id="derivedBox">
+      <span>مبيعات الكاش المحسوبة = الإجمالي − غير كاش</span>
+      <b id="derivedVal">0.00</b>
     </div>
   </section>
 
@@ -275,12 +316,13 @@
   <div id="results" hidden>
     <section class="card">
       <h2>٤ · النتيجة</h2>
+      <div class="warn" id="warn" hidden></div>
       <div class="row total">
         <span class="k">إجمالي الإيراد</span>
         <span class="v" id="rRevenue">0.00<small>ج.م</small></span>
       </div>
       <div class="row">
-        <span class="k">منها كاش</span>
+        <span class="k">منها كاش <em>(محسوبة)</em></span>
         <span class="v" id="rCash">0.00</span>
       </div>
       <div class="row">
@@ -366,6 +408,7 @@
   function onAmountInput(el){
     el.addEventListener("input", function(){
       clean(this);
+      updateDerived();
       if(state) recalc();
     });
   }
@@ -391,6 +434,7 @@
       '<button class="del" type="button" aria-label="حذف القناة">&times;</button>';
     row.querySelector(".del").addEventListener("click", function(){
       row.remove();
+      updateDerived();
       if(state) recalc();
     });
     onAmountInput(row.querySelector(".amt"));
@@ -446,21 +490,34 @@
 
   function compute(){
     var opening = num($("opening").value);
-    var cash = num($("cash").value);
+    var total = num($("total").value);
     var channels = readChannels();
     var expenses = readExpenses();
     var nonCash = sum(channels);
     var totalExp = sum(expenses);
+    var cash = r2(total - nonCash);
     return {
       opening: r2(opening),
-      cash: r2(cash),
+      total: r2(total),
       channels: channels,
       expenses: expenses,
       nonCash: nonCash,
+      cash: cash,
       totalExp: totalExp,
-      revenue: r2(cash + nonCash),
+      revenue: r2(total),
+      bad: nonCash > total,
       expected: r2(opening + cash - totalExp)
     };
+  }
+
+  function updateDerived(){
+    var total = num($("total").value);
+    var nonCash = sum(readChannels());
+    var cash = r2(total - nonCash);
+    var box = $("derivedBox");
+    $("derivedVal").textContent = (cash < 0 ? "-" : "") + fmt(Math.abs(cash));
+    if(cash < 0) box.classList.add("neg");
+    else box.classList.remove("neg");
   }
 
   function recalc(){
@@ -470,6 +527,16 @@
     $("rNonCash").textContent = fmt(state.nonCash);
     $("rExp").textContent = fmt(state.totalExp);
     $("rExpected").innerHTML = fmt(state.expected) + "<small>ج.م</small>";
+    if(state.cash < 0) $("rCash").className = "v neg";
+    else $("rCash").className = "v";
+    var warn = $("warn");
+    if(state.bad){
+      warn.hidden = false;
+      warn.textContent = "مبيعات غير الكاش (" + fmt(state.nonCash) + ") أكبر من إجمالي المبيعات (" + fmt(state.total) + "). راجع الأرقام: إما الإجمالي ناقص أو فيه قناة مكتوبة زيادة، والنتيجة اللي تحت مش مظبوطة.";
+    } else {
+      warn.hidden = true;
+      warn.textContent = "";
+    }
     renderDiff();
   }
 
@@ -506,7 +573,7 @@
     lines.push("تقفيل الكاشير — " + date);
     lines.push("");
     lines.push("رصيد بداية الكاشير: " + fmt(state.opening));
-    lines.push("مبيعات كاش: " + fmt(state.cash));
+    lines.push("إجمالي المبيعات (من الجهاز): " + fmt(state.total));
     lines.push("");
     lines.push("مبيعات غير كاش: " + fmt(state.nonCash));
     if(state.nonCash > 0){
@@ -516,9 +583,7 @@
       }
     }
     lines.push("");
-    lines.push("إجمالي الإيراد: " + fmt(state.revenue));
-    lines.push("منها كاش: " + fmt(state.cash));
-    lines.push("منها غير كاش: " + fmt(state.nonCash));
+    lines.push("مبيعات الكاش (الإجمالي − غير كاش): " + fmt(state.cash));
     lines.push("");
     if(state.totalExp > 0){
       lines.push("المصروفات: " + fmt(state.totalExp));
@@ -531,6 +596,7 @@
     }
     lines.push("");
     lines.push("الكاش المتوقع في الدرج: " + fmt(state.expected));
+    if(state.bad) lines.push("تنبيه: غير الكاش أكبر من إجمالي المبيعات — الأرقام محتاجة مراجعة.");
     var raw = $("actual").value.trim();
     if(raw){
       var actual = num(raw);
@@ -582,9 +648,10 @@
     row.querySelector(".name").focus();
   });
 
-  ["opening","cash"].forEach(function(id){
+  ["opening","total"].forEach(function(id){
     $(id).addEventListener("input", function(){
       clean(this);
+      updateDerived();
       if(state) recalc();
     });
   });
@@ -596,8 +663,8 @@
 
   $("calc").addEventListener("click", function(){
     var err = $("err");
-    if(!$("opening").value.trim() && !$("cash").value.trim() && !readChannels().some(function(c){ return c.amount > 0; })){
-      err.textContent = "اكتب رصيد البداية أو المبيعات الأول";
+    if(!$("opening").value.trim() && !$("total").value.trim() && !readChannels().some(function(c){ return c.amount > 0; })){
+      err.textContent = "اكتب إجمالي المبيعات أو رصيد البداية الأول";
       err.hidden = false;
       return;
     }
@@ -617,6 +684,7 @@
 
   FIXED_CHANNELS.forEach(function(name){ addFixedChannel(name); });
   addExpense();
+  updateDerived();
 })();
 </script>
 </body>
