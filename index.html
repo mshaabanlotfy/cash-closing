@@ -204,6 +204,8 @@
   .expected .big{font-size:38px;font-weight:800;letter-spacing:.5px;direction:ltr;unicode-bidi:plaintext}
   .expected .big small{font-size:15px;font-weight:600;color:var(--muted);margin-inline-start:6px}
   .expected .sub{font-size:11.5px;color:#7b8a97;margin-top:6px}
+  .expected.neg{border-color:rgba(255,107,107,.45);background:rgba(255,107,107,.06)}
+  .expected.neg .big,.expected.neg .lbl{color:var(--red)}
 
   .warn{
     background:rgba(255,107,107,.10);
@@ -333,7 +335,7 @@
         <span class="k">إجمالي المصروفات</span>
         <span class="v" id="rExp">0.00</span>
       </div>
-      <div class="expected">
+      <div class="expected" id="expectedBox">
         <div class="lbl">الكاش المتوقع في الدرج</div>
         <div class="big" id="rExpected">0.00<small>ج.م</small></div>
         <div class="sub">رصيد البداية + مبيعات الكاش − المصروفات</div>
@@ -529,6 +531,8 @@
     $("rExpected").innerHTML = fmt(state.expected) + "<small>ج.م</small>";
     if(state.cash < 0) $("rCash").className = "v neg";
     else $("rCash").className = "v";
+    if(state.bad) $("expectedBox").className = "expected neg";
+    else $("expectedBox").className = "expected";
     var warn = $("warn");
     if(state.bad){
       warn.hidden = false;
@@ -543,7 +547,7 @@
   function renderDiff(){
     var box = $("diffBox");
     var raw = $("actual").value.trim();
-    if(!raw || !state){ box.hidden = true; return; }
+    if(!raw || !state || state.bad){ box.hidden = true; return; }
     var actual = num(raw);
     var diff = r2(actual - state.expected);
     box.hidden = false;
